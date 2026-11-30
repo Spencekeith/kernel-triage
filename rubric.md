@@ -53,15 +53,17 @@ companies that only test their own app, and sellers of proxies or scraped data.
 
 ## Tiers
 
-### A: Founder writes personally today
+Tiers are a priority order for working through signups. Every company gets a draft reply.
+
+### A
 
 Clear evidence for question 1, plus at least one of questions 2 or 3.
 
-### B: Send a tailored note with docs
+### B
 
 A plausible need, with thinner evidence.
 
-### C: Leave on self-serve
+### C
 
 Everything else.
 

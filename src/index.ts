@@ -99,7 +99,7 @@ async function main() {
   const md = [`# Signup triage`, `${results.length} signups, ${new Date().toISOString().slice(0, 10)}. Company sites read with Kernel browsers.`];
   for (const t of ['A', 'B', 'C'] as const) {
     const group = results.filter((r) => r.tier === t);
-    if (group.length) md.push(`## Tier ${t}: ${rubric.actions[t]} (${group.length})`, ...group.map((r) => section(r, rubric)));
+    if (group.length) md.push(`## ${rubric.actions[t] === `Tier ${t}` ? `Tier ${t}` : `Tier ${t}: ${rubric.actions[t]}`} (${group.length})`, ...group.map((r) => section(r, rubric)));
   }
   writeFileSync('out/triage.md', md.join('\n\n'));
   writeFileSync('out/triage.csv', ['email,domain,tier,type,confidence,description,best_use_case,lead_with,reply_draft,pages_read,used_stealth,note']

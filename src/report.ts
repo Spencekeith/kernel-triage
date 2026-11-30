@@ -68,7 +68,7 @@ export function renderHtml(results: TriageResult[], videos: Record<string, strin
       .sort((x, y) => (order[x.r.assessment?.confidence ?? ''] ?? 3) - (order[y.r.assessment?.confidence ?? ''] ?? 3));
     if (!group.length) return '';
     return `<tbody data-tier="${t}" class="tier-${t}">
-  <tr class="group"><th colspan="5"><span class="badge">${t}</span>${esc(meta.actions[t])}<span class="n">${group.length}</span></th></tr>
+  <tr class="group"><th colspan="5"><span class="badge">${t}</span>${esc(meta.actions[t] ?? `Tier ${t}`)}<span class="n">${group.length}</span></th></tr>
   ${group.map((x) => rows(x.r, x.i, videos[x.r.domain] ?? [], meta)).join('\n')}
 </tbody>`;
   }).join('\n');

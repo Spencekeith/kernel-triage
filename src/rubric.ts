@@ -86,8 +86,9 @@ export function loadRubric(path: string): Rubric {
     } else if (h2 === 'customer types' && line.startsWith('### ')) {
       types.push(line.slice(4).trim());
     } else if (h2 === 'tiers' && line.startsWith('### ')) {
-      const m = line.slice(4).match(/^([ABC])\s*:\s*(.+)$/);
-      if (m) actions[m[1] as Tier] = m[2].trim();
+      // "### A" or, with a label of your own, "### A: Call today".
+      const m = line.slice(4).match(/^([ABC])\s*(?::\s*(.+))?$/);
+      if (m && m[2]) actions[m[1] as Tier] = m[2].trim();
     } else if (h2 === 'settings') {
       // "Key: value" lines are settings. Lines starting with "-" are the explanations.
       const m = line.match(/^([A-Za-z][A-Za-z ]+):\s*(.+)$/);

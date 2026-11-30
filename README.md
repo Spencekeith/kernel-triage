@@ -40,7 +40,7 @@ open out/report.html
 | What makes a signup valuable | The questions that separate a great customer from a poor one |
 | Customer types | One `### Name` per type, with what to lead with. These names appear in the report. |
 | Not a fit | Who should be left alone |
-| Tiers | `### A: action`, `### B: action`, `### C: action`, each with its bar |
+| Tiers | `### A`, `### B`, `### C`, each with its bar. Add a label of your own with `### A: Call today`. |
 | Reply | Who the draft is from, how long, and the voice |
 | Settings | How the tool reads each site. See below. |
 | Signals to look for | Optional. A label, then phrases to search for. |
@@ -94,6 +94,7 @@ Everything lands in `out/`:
 
 - **Quotes are checked.** The model has to return the sentences it relied on. Each one is matched word for word against the page text, and any that don't match are dropped and counted in a note on that account.
 - **No A without a quote.** If the model gives a top tier and no supporting quote is found on the page, the account is held at B.
+- **Tiers are a priority order.** Every company gets a draft reply, except ones classed as not a fit.
 - **It says when it doesn't know.** Thin evidence gets "Unknown" or a lower tier with low confidence.
 - **It drafts and never sends.**
 - **The agent's notes are leads, not evidence.** Only text from pages it actually opened can be quoted.
