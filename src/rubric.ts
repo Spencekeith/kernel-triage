@@ -16,6 +16,7 @@ export interface Settings {
   pagePicking: 'script' | 'model';
   maxPages: number;
   jobPosts: number;
+  jobTitles: string[]; // empty means any title
   textPerPage: number;
   waitMs: number;
   stealth: 'when blocked' | 'always' | 'never';
@@ -30,13 +31,15 @@ export interface Rubric {
   actions: Record<Tier, string>;
   signals: SignalRule[];
   settings: Settings;
+  headings: string[]; // every "## " heading found, lowercased
+  seenSettings: string[];
 }
 
 export const NOT_A_FIT = 'Not a fit';
 export const UNKNOWN = 'Unknown';
 
 const DEFAULTS: Settings = {
-  pagePicking: 'script', maxPages: 6, jobPosts: 2, textPerPage: 3500, waitMs: 2000,
+  pagePicking: 'script', maxPages: 6, jobPosts: 2, jobTitles: [], textPerPage: 3500, waitMs: 2000,
   stealth: 'when blocked', deepDive: 'off', deepDiveSteps: 20,
 };
 
@@ -57,6 +60,7 @@ function setting(settings: Settings, path: string, key: string, value: string) {
     case 'page picking': settings.pagePicking = oneOf(['script', 'model'] as const); break;
     case 'pages per company': settings.maxPages = num(1, 15); break;
     case 'job posts per company': settings.jobPosts = num(0, 5); break;
+    case 'job titles to open': settings.jobTitles = v === 'any' ? [] : v.split(',').map((t) => t.trim()).filter(Boolean); break;
     case 'text per page': settings.textPerPage = num(500, 15000); break;
     case 'page wait seconds': settings.waitMs = num(0, 15) * 1000; break;
     case 'stealth': settings.stealth = oneOf(['when blocked', 'always', 'never'] as const); break;
@@ -75,9 +79,11 @@ export function loadRubric(path: string): Rubric {
   const forModel: string[] = [];
   let product = 'the product';
   let h2 = '';
+  const headings: string[] = [];
+  const seenSettings: string[] = [];
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (line.startsWith('## ')) h2 = line.slice(3).toLowerCase();
+    if (line.startsWith('## ')) { h2 = line.slice(3).toLowerCase(); headings.push(h2); }
     if (h2 !== 'settings') forModel.push(rawLine);
     if (line.startsWith('## ')) continue;
     if (h2 === 'product') {
@@ -92,7 +98,7 @@ export function loadRubric(path: string): Rubric {
     } else if (h2 === 'settings') {
       // "Key: value" lines are settings. Lines starting with "-" are the explanations.
       const m = line.match(/^([A-Za-z][A-Za-z ]+):\s*(.+)$/);
-      if (m && !line.startsWith('-')) setting(settings, path, m[1].trim(), m[2]);
+      if (m && !line.startsWith('-')) { setting(settings, path, m[1].trim(), m[2]); seenSettings.push(m[1].trim()); }
     } else if (h2.startsWith('signals') && line.startsWith('- ')) {
       const m = line.slice(2).match(/^(\[(?:not )?jobs\]\s*)?([^:]+):\s*(.+)$/i);
       if (!m) continue;
@@ -109,5 +115,5 @@ export function loadRubric(path: string): Rubric {
     }
   }
   if (!types.length) throw new Error(`${path}: add at least one "### Name" under "## Customer types".`);
-  return { text: forModel.join('\n').trim(), product, types, actions, signals, settings };
+  return { text: forModel.join('\n').trim(), product, types, actions, signals, settings, headings, seenSettings };
 }

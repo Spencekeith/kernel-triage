@@ -96,7 +96,9 @@ export async function triageSignup(email: string, deps: Deps): Promise<TriageRes
     }
   }
   const dropped = cited.length - verified.length;
-  const keyword = evidence.filter((e) => !verified.some((v) => norm(v.quote).includes(norm(e.quote)) || norm(e.quote).includes(norm(v.quote))));
+  // When the model has two or more checked quotes, they carry the case. Keyword matches
+  // are kept only as a fallback, plus anything that counts against.
+  const keyword = evidence.filter((e) => (e.negative || verified.length < 2) && !verified.some((v) => norm(v.quote).includes(norm(e.quote)) || norm(e.quote).includes(norm(v.quote))));
   const allEvidence = [...verified, ...keyword];
 
   let tier = assessment?.tier ?? guess.tier;

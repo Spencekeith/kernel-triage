@@ -81,6 +81,7 @@ How the tool reads each site. One setting per line.
 Page picking: script
 Pages per company: 6
 Job posts per company: 2
+Job titles to open: infrastructure, platform, agent, automation, browser, backend, founding engineer, software engineer
 Text per page: 3500
 Page wait seconds: 2
 Stealth: when blocked
@@ -92,6 +93,8 @@ Deep dive steps: 20
   to open. It costs one more model call per company and finds pages with unusual names.
 - Pages per company: the most pages to read, counting the homepage.
 - Job posts per company: how many job posts to open from the careers page.
+- Job titles to open: only job posts whose title contains one of these words are opened.
+  Pick the roles that reveal how a company builds. Use `any` to open the first ones listed.
 - Text per page: how many characters of each page the model reads.
 - Page wait seconds: how long to let a page load before reading it.
 - Stealth: `when blocked` retries with Kernel's stealth mode if a site returns nothing.

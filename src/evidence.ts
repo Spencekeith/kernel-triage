@@ -17,7 +17,7 @@ export function findEvidence(pages: PageText[], rubric: Rubric): Evidence[] {
   const out: Evidence[] = [];
   for (const p of pages) {
     const isJob = p.kind === 'job' || p.kind === 'careers';
-    const sentences = p.text.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.length > 15);
+    const sentences = p.text.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.length >= 25); // shorter fragments are menu items and headings
     for (const r of rubric.signals) {
       if ((r.scope === 'jobs' && !isJob) || (r.scope === 'not_jobs' && isJob)) continue;
       if (out.filter((o) => o.label === r.label).length >= 2) continue; // two quotes per signal is plenty

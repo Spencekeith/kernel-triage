@@ -30,8 +30,10 @@ export interface CollectOpts {
   pick?: (home: PageText, links: { t: string; h: string }[], max: number) => Promise<{ url: string; kind: PageKind }[]>;
 }
 
+type Cfg = { waitMs: number; maxPages: number; jobPosts: number; jobTitles: string[] };
+
 // Shared by every script below. Runs inside the browser's VM.
-const HELPERS = (cfg: { waitMs: number; maxPages: number; jobPosts: number }) => `
+const HELPERS = (cfg: Cfg) => `
 const cfg = ${JSON.stringify(cfg)};
 const pages = [];
 const bare = u => u.replace(/#.*$/, '').replace(/\\/$/, '');
@@ -68,15 +70,16 @@ async function links() {
 // On a careers page: open the roles most likely to say how they build.
 async function jobPosts() {
   const seen = new Set();
+  const wanted = t => !cfg.jobTitles.length || cfg.jobTitles.some(w => t.toLowerCase().includes(w));
   const jobs = (await links()).filter(l =>
-    /infrastructure|platform|agent|automation|browser|backend|founding engineer|software engineer/i.test(l.t) &&
+    wanted(l.t) &&
     !seen.has(l.h) && seen.add(l.h) &&
     /(job|position|opening|role|ashbyhq|greenhouse|lever|careers\\/.+)/i.test(l.h));
   for (const j of jobs.slice(0, cfg.jobPosts)) await grab(j.h, 'job', Math.max(1000, cfg.waitMs - 500));
 }
 `;
 
-type Cfg = { waitMs: number; maxPages: number; jobPosts: number };
+
 
 // Script picking: the whole read in one go.
 export const SCRIPT_CODE = (home: string, cfg: Cfg) => `${HELPERS(cfg)}
@@ -139,7 +142,7 @@ export async function saveReplay(kernel: Kernel, sessionId: string, replayId?: s
 
 async function runOnce(kernel: Kernel, home: string, opts: CollectOpts, stealth: boolean) {
   const s = opts.settings;
-  const cfg: Cfg = { waitMs: s.waitMs, maxPages: s.maxPages, jobPosts: s.jobPosts };
+  const cfg: Cfg = { waitMs: s.waitMs, maxPages: s.maxPages, jobPosts: s.jobPosts, jobTitles: s.jobTitles };
   const browser = await kernel.browsers.create({
     timeout_seconds: 300,
     start_replay: opts.replay,

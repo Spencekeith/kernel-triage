@@ -48,15 +48,18 @@ open out/report.html
 
 To keep several rubrics, pass one by name: `npm run triage -- --rubric my-rubric.md`.
 
+After editing, run `npm run check`. It prints what the tool understood from the file and warns about likely mistakes, such as a renamed heading.
+
 ### Settings
 
 These live in the `## Settings` section of the rubric, one per line.
 
 | Setting | Values | What it does |
 |---|---|---|
-| Page picking | `script`, `model` | `script` follows links named product, customers, docs and careers. `model` shows the model the homepage and its links and lets it choose. One more model call per company. |
+| Page picking | `script`, `model` | `script` follows links named product, customers, docs and careers, which suits most software companies. `model` shows the model the homepage and its links and lets it choose. One more model call per company. |
 | Pages per company | 1 to 15 | The most pages to read, counting the homepage |
 | Job posts per company | 0 to 5 | How many job posts to open from the careers page |
+| Job titles to open | words, or `any` | Only job posts whose title contains one of these words are opened |
 | Text per page | 500 to 15000 | How many characters of each page the model reads |
 | Page wait seconds | 0 to 15 | How long to let a page load before reading it |
 | Stealth | `when blocked`, `always`, `never` | When to use Kernel's stealth mode |
