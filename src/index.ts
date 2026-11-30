@@ -60,13 +60,15 @@ async function main() {
     replay: process.argv.includes('--replay'),
     watch: process.argv.includes('--watch'),
   };
+  const st = rubric.settings;
+  console.log(`Rubric: ${rubric.product}. Page picking: ${deps.llm ? st.pagePicking : 'script'}. Deep dive: ${deps.llm ? st.deepDive : 'off'}. Up to ${st.maxPages} pages per company.`);
   if (!deps.llm) console.log('No ANTHROPIC_API_KEY: tiers come from keywords only, and no replies are drafted.');
 
   const results = await pool(emails, arg('concurrency', 3), async (email, i) => {
     const tag = `[${i + 1}/${emails.length}] ${email}`;
     try {
       const r = await triageSignup(email, deps);
-      console.log(`${tag}: tier ${r.tier}, ${r.archetype}, ${r.pagesRead.length} pages, ${r.evidence.length} quotes${r.usedStealth ? ', stealth' : ''}${r.note ? ` (${r.note})` : ''}`);
+      console.log(`${tag}: tier ${r.tier}, ${r.archetype}, ${r.pagesRead.length} pages, ${r.evidence.length} quotes${r.usedStealth ? ', stealth' : ''}${r.deepDive ? `, deep dive ${r.deepDive.steps} actions${r.deepDive.changed ? ` (${r.deepDive.changed})` : ''}` : ''}${r.note ? ` (${r.note})` : ''}`);
       return r;
     } catch (e) {
       console.log(`${tag}: failed (${(e as Error).message})`);
@@ -81,17 +83,18 @@ async function main() {
     if (r.pages?.length) writeFileSync(`out/pages/${r.domain}.txt`, r.pages.map((p) => `=== ${p.kind} ${p.url} ===\n${p.text}`).join('\n\n'));
   }
   // Session recordings, when --replay was passed.
-  const videos = new Set<string>();
+  const videos: Record<string, string[]> = {};
   for (const r of results) {
-    if (r.replayVideo?.length) {
+    for (const [buf, name] of [[r.replayVideo, `${r.domain}.mp4`], [r.agentVideo, `${r.domain}-agent.mp4`]] as const) {
+      if (!buf?.length) continue;
       mkdirSync('out/replays', { recursive: true });
-      writeFileSync(`out/replays/${r.domain}.mp4`, r.replayVideo);
-      videos.add(r.domain);
+      writeFileSync(`out/replays/${name}`, buf);
+      (videos[r.domain] ??= []).push(name);
     }
   }
   const meta = { product: rubric.product, actions: rubric.actions, sample: file === 'signups.csv' };
   // Saved so the page can be rebuilt with `npm run report` without reading the sites again.
-  writeFileSync('out/results.json', JSON.stringify({ results: results.map(({ replayVideo, ...r }) => r), videos: [...videos], meta }));
+  writeFileSync('out/results.json', JSON.stringify({ results: results.map(({ replayVideo, agentVideo, ...r }) => r), videos, meta }));
   writeFileSync('out/report.html', renderHtml(results, videos, meta));
   const md = [`# Signup triage`, `${results.length} signups, ${new Date().toISOString().slice(0, 10)}. Company sites read with Kernel browsers.`];
   for (const t of ['A', 'B', 'C'] as const) {
@@ -104,7 +107,7 @@ async function main() {
       r.assessment?.best_use_case, r.assessment?.lead_with, r.assessment?.reply_draft, r.pagesRead.length, r.usedStealth, r.note].map(csv).join(',')))
     .join('\n'));
   const count = (t: string) => results.filter((r) => r.tier === t).length;
-  console.log(`\nWrote out/report.html, out/triage.csv and out/triage.md${videos.size ? `, plus ${videos.size} recordings in out/replays` : ''}. A: ${count('A')}, B: ${count('B')}, C: ${count('C')}.`);
+  console.log(`\nWrote out/report.html, out/triage.csv and out/triage.md${Object.keys(videos).length ? ', plus recordings in out/replays' : ''}. A: ${count('A')}, B: ${count('B')}, C: ${count('C')}.`);
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });

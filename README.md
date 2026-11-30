@@ -9,10 +9,11 @@ A personal project built on Kernel's public SDK. Not affiliated with Kernel.
 ## What it does
 
 1. **Sorts the email.** Personal addresses (Gmail and similar) go to self-serve with no research. The tool never looks up the person.
-2. **Reads the company site.** Homepage first, then product, customers, docs and careers, plus up to two engineering job posts. Six pages at most. If a site returns nothing, it retries once with Kernel's stealth mode and records that it was needed.
+2. **Reads the company site.** Homepage first, then a handful of other pages and up to two engineering job posts. Either a script follows the usual links (product, customers, docs, careers), or the model chooses which pages to open. If a site returns nothing, it retries once with Kernel's stealth mode and records that it was needed.
 3. **Pulls quotes.** It searches the pages for the phrases listed in your rubric and keeps the sentence around each match.
 4. **Classifies and tiers.** A model reads the pages against your rubric and returns the customer type, a tier, what to lead with and a draft reply.
-5. **Writes a report.** A web page with a table of accounts grouped by tier. Each row opens to show the evidence and the draft.
+5. **Looks closer when it's unsure.** Optionally, a computer-use agent browses the site by sight, with mouse and keyboard, for accounts the first read couldn't settle. Then the account is assessed again.
+6. **Writes a report.** A web page with a table of accounts grouped by tier. Each row opens to show the evidence and the draft.
 
 ## Quick start
 
@@ -41,17 +42,41 @@ open out/report.html
 | Not a fit | Who should be left alone |
 | Tiers | `### A: action`, `### B: action`, `### C: action`, each with its bar |
 | Reply | Who the draft is from, how long, and the voice |
+| Settings | How the tool reads each site. See below. |
 | Signals to look for | Optional. A label, then phrases to search for. |
 | Signals that count against | Optional. Same format. |
 
 To keep several rubrics, pass one by name: `npm run triage -- --rubric my-rubric.md`.
+
+### Settings
+
+These live in the `## Settings` section of the rubric, one per line.
+
+| Setting | Values | What it does |
+|---|---|---|
+| Page picking | `script`, `model` | `script` follows links named product, customers, docs and careers. `model` shows the model the homepage and its links and lets it choose. One more model call per company. |
+| Pages per company | 1 to 15 | The most pages to read, counting the homepage |
+| Job posts per company | 0 to 5 | How many job posts to open from the careers page |
+| Text per page | 500 to 15000 | How many characters of each page the model reads |
+| Page wait seconds | 0 to 15 | How long to let a page load before reading it |
+| Stealth | `when blocked`, `always`, `never` | When to use Kernel's stealth mode |
+| Deep dive | `off`, `low confidence`, `all` | When to send the computer-use agent |
+| Deep dive steps | 3 to 60 | The most actions the agent may take on one site |
+
+### The deep dive
+
+The first read is a fixed script: fast, cheap and the same every time. The deep dive is a real agent. A computer-use model gets screenshots of a Kernel browser and works the mouse and keyboard through Kernel's computer controls. It is told what is still unclear and goes looking for pages that settle it.
+
+Every page the agent lands on is also read as text, so anything it finds is quoted and checked like the rest of the evidence. The account is then assessed again, and the report says whether the result changed.
+
+It is slower and costs more than the script, so the example rubric only uses it for accounts the model marked low confidence. The agent is told to stay on the company's site and job board and never to sign in, fill in forms or submit anything. It needs a model that supports Anthropic's computer use tool.
 
 ## Options
 
 - `--limit 3`: only the first three rows
 - `--concurrency 3`: how many browsers run at once
 - `--watch`: prints each browser's live view link so you can watch it work
-- `--replay`: records each session and saves the video to `out/replays/`
+- `--replay`: records each session, including the agent's, and saves the videos to `out/replays/`
 - `--rubric path`: use a different rubric file
 - `MODEL=` in `.env`: which Anthropic model to use
 
@@ -71,6 +96,7 @@ Everything lands in `out/`:
 - **No A without a quote.** If the model gives a top tier and no supporting quote is found on the page, the account is held at B.
 - **It says when it doesn't know.** Thin evidence gets "Unknown" or a lower tier with low confidence.
 - **It drafts and never sends.**
+- **The agent's notes are leads, not evidence.** Only text from pages it actually opened can be quoted.
 
 ## Limits
 
@@ -82,7 +108,10 @@ Everything lands in `out/`:
 ## Layout
 
 - `rubric.md`: your product, customer types, tiers and signals
-- `src/collect.ts`: the browsing, sent to Kernel's Playwright execution API so it runs next to the browser
+- `src/collect.ts`: the first read, sent to Kernel's Playwright execution API so it runs next to the browser
+- `src/pick.ts`: the model choosing which pages to open
+- `src/agent.ts`: the deep dive, a computer-use loop on Kernel's computer controls
+- `src/llm.ts`: the shared "ask the model for JSON" call
 - `src/rubric.ts`: reads `rubric.md`
 - `src/evidence.ts`: the phrase search
 - `src/assess.ts`: the model call and the fixed honesty rules

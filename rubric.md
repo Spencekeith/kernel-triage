@@ -72,6 +72,33 @@ one specific thing from their site, the one Kernel feature that fits it, and one
 question about what they are building. Plain words. No hype and no exclamation marks.
 Sign off "[Founder name]".
 
+## Settings
+
+How the tool reads each site. One setting per line.
+
+Page picking: script
+Pages per company: 6
+Job posts per company: 2
+Text per page: 3500
+Page wait seconds: 2
+Stealth: when blocked
+Deep dive: low confidence
+Deep dive steps: 20
+
+- Page picking: `script` follows links named product, customers, docs and careers.
+  `model` shows the model the homepage and its links and lets it choose which pages
+  to open. It costs one more model call per company and finds pages with unusual names.
+- Pages per company: the most pages to read, counting the homepage.
+- Job posts per company: how many job posts to open from the careers page.
+- Text per page: how many characters of each page the model reads.
+- Page wait seconds: how long to let a page load before reading it.
+- Stealth: `when blocked` retries with Kernel's stealth mode if a site returns nothing.
+  `always` uses it from the start. `never` turns it off.
+- Deep dive: sends a computer-use agent to browse the site by sight, with mouse and
+  keyboard, when the first read leaves the answer unclear. `off`, `low confidence`
+  (only accounts the model was unsure about) or `all`. It is slower and costs more.
+- Deep dive steps: the most actions the agent may take on one site.
+
 ## Signals to look for
 
 Optional. Each line is a label, then phrases to search the pages for. The tool shows the

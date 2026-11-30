@@ -3,6 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { PageText } from './collect.js';
 import type { Evidence } from './evidence.js';
+import { askJson } from './llm.js';
 import { NOT_A_FIT, UNKNOWN, type Rubric, type Tier } from './rubric.js';
 
 export interface Assessment {
@@ -43,6 +44,7 @@ export async function assess(
   domain: string,
   pages: PageText[],
   evidence: Evidence[],
+  agentNotes?: string,
 ): Promise<Assessment> {
   const kinds = [...rubric.types, NOT_A_FIT, UNKNOWN];
   const str = { type: 'string' } as const;
@@ -58,38 +60,19 @@ export async function assess(
     required: ['archetype', 'tier', 'what_they_build', 'best_use_case', 'lead_with', 'reasoning', 'reply_draft', 'confidence', 'quotes'],
     additionalProperties: false,
   };
-  const budget: Record<string, number> = { home: 3500, product: 3500, customers: 2000, docs: 1500, careers: 800, job: 1500 };
+  // How much of each page the model reads. The main pages get the full setting.
+  const full = rubric.settings.textPerPage;
+  const budget: Record<string, number> = { home: full, product: full, other: full, agent: full, customers: Math.min(full, 2000), docs: Math.min(full, 1500), careers: Math.min(full, 800), job: Math.min(full, 1500) };
   const body = pages.map((p) => `--- ${p.kind} (${p.url}) ---\n${p.text.slice(0, budget[p.kind] ?? 1000)}`).join('\n\n');
   const quotes = evidence.length
     ? evidence.map((e) => `- ${e.negative ? '[counts against] ' : ''}${e.label}: "${e.quote}" (${e.url})`).join('\n')
     : '(none found)';
-  const messages = [{ role: 'user' as const, content: `Signup domain: ${domain}\n\nPages:\n${body}\n\nQuotes pulled by keyword:\n${quotes}` }];
-  // First try asks the API to enforce the schema. If the model doesn't support that, the
-  // second try relies on the prompt alone. The token limit is generous because the model
-  // may spend some of it reasoning before it answers.
-  let lastErr = '';
-  for (const structured of [true, false]) {
-    try {
-      const msg = await client.messages.create({
-        model,
-        max_tokens: 4000,
-        system: systemPrompt(rubric, kinds),
-        messages,
-        ...(structured ? { output_config: { format: { type: 'json_schema' as const, schema } } } : {}),
-      });
-      const text = msg.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
-      const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
-      try {
-        const out = JSON.parse(json) as Assessment;
-        if (out.tier && out.archetype) {
-          if (!kinds.includes(out.archetype)) out.archetype = UNKNOWN;
-          return out;
-        }
-      } catch { /* fall through to the error below */ }
-      lastErr = `answer was not valid JSON (stop_reason ${msg.stop_reason}, ${text.length} chars)`;
-    } catch (e) {
-      lastErr = (e as Error).message;
-    }
-  }
-  throw new Error(lastErr);
+  const notes = agentNotes
+    ? `\n\nNotes from an agent that browsed the site afterward. Treat them as leads. Quote only from the page text above.\n${agentNotes.slice(0, 3000)}`
+    : '';
+  const out = await askJson<Assessment>(client, model, systemPrompt(rubric, kinds),
+    `Signup domain: ${domain}\n\nPages:\n${body}\n\nQuotes pulled by keyword:\n${quotes}${notes}`, schema, (o) => !!o.tier && !!o.archetype);
+  if (!kinds.includes(out.archetype)) out.archetype = UNKNOWN;
+  if (!Array.isArray(out.quotes)) out.quotes = [];
+  return out;
 }

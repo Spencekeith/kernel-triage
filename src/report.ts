@@ -6,12 +6,13 @@ export interface Meta { product: string; actions: Record<string, string>; sample
 
 const KIND: Record<string, string> = {
   home: 'Homepage', product: 'Product', customers: 'Customers', docs: 'Docs', careers: 'Careers', job: 'Job post',
+  other: 'Page', agent: 'Found by agent',
 };
 
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function detail(r: TriageResult, hasVideo: boolean, meta: Meta): string {
+function detail(r: TriageResult, videos: string[], meta: Meta): string {
   const a = r.assessment;
   if (!a) return `<p class="note">${esc(r.note ?? 'No detail.')}</p>`;
   const kindOf = new Map((r.pages ?? []).map((p) => [p.url, KIND[p.kind] ?? 'Page']));
@@ -21,10 +22,12 @@ function detail(r: TriageResult, hasVideo: boolean, meta: Meta): string {
   const neg = r.evidence.filter((e) => e.negative);
   const sources = [
     ...(r.pages ?? []).map((p) => `<a href="${esc(p.url)}">${esc(KIND[p.kind] ?? 'Page')}</a>`),
-    hasVideo ? `<a href="replays/${esc(r.domain)}.mp4">Recording</a>` : '',
+    ...videos.map((f) => `<a href="replays/${esc(f)}">${f.includes('-agent') ? 'Agent recording' : 'Recording'}</a>`),
     `<a href="pages/${esc(r.domain)}.txt">Raw text</a>`,
   ].filter(Boolean).join('');
-  return `${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
+  const d = r.deepDive;
+  const dive = d ? `<p class="note">Deep dive: an agent browsed the site for ${d.steps} actions and read ${d.pagesAdded} more page${d.pagesAdded === 1 ? '' : 's'}.${d.changed ? ` Result changed: ${esc(d.changed)}.` : ' The result did not change.'}${d.error ? ` It stopped early (${esc(d.error)}).` : ''}</p>` : '';
+  return `${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}${dive}
   <div class="cols">
     <dl>
       <dt class="m-only">Description</dt><dd class="m-only">${esc(a.what_they_build)}</dd>
@@ -41,7 +44,7 @@ function detail(r: TriageResult, hasVideo: boolean, meta: Meta): string {
   <p class="sources"><span>Pages read</span>${sources}</p>`;
 }
 
-function rows(r: TriageResult, i: number, hasVideo: boolean, meta: Meta): string {
+function rows(r: TriageResult, i: number, videos: string[], meta: Meta): string {
   const a = r.assessment;
   const selfServe = r.track === 'self_serve';
   const name = selfServe ? esc(r.email) : `<a href="https://${esc(r.domain)}">${esc(r.domain)}</a>`;
@@ -53,10 +56,10 @@ function rows(r: TriageResult, i: number, hasVideo: boolean, meta: Meta): string
     <td>${a ? cap(esc(a.confidence)) : ''}</td>
     <td class="desc">${desc}</td>
   </tr>${a ? `
-  <tr class="detail" id="d${i}" hidden><td></td><td colspan="4">${detail(r, hasVideo, meta)}</td></tr>` : ''}`;
+  <tr class="detail" id="d${i}" hidden><td></td><td colspan="4">${detail(r, videos, meta)}</td></tr>` : ''}`;
 }
 
-export function renderHtml(results: TriageResult[], videos: Set<string>, meta: Meta): string {
+export function renderHtml(results: TriageResult[], videos: Record<string, string[]>, meta: Meta): string {
   const date = new Date().toISOString().slice(0, 10);
   const count = (t: string) => results.filter((r) => r.tier === t).length;
   const order: Record<string, number> = { high: 0, medium: 1, low: 2 };
@@ -66,7 +69,7 @@ export function renderHtml(results: TriageResult[], videos: Set<string>, meta: M
     if (!group.length) return '';
     return `<tbody data-tier="${t}" class="tier-${t}">
   <tr class="group"><th colspan="5"><span class="badge">${t}</span>${esc(meta.actions[t])}<span class="n">${group.length}</span></th></tr>
-  ${group.map((x) => rows(x.r, x.i, videos.has(x.r.domain), meta)).join('\n')}
+  ${group.map((x) => rows(x.r, x.i, videos[x.r.domain] ?? [], meta)).join('\n')}
 </tbody>`;
   }).join('\n');
   return `<!doctype html>
