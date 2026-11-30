@@ -102,9 +102,9 @@ async function main() {
     if (group.length) md.push(`## ${rubric.actions[t] === `Tier ${t}` ? `Tier ${t}` : `Tier ${t}: ${rubric.actions[t]}`} (${group.length})`, ...group.map((r) => section(r, rubric)));
   }
   writeFileSync('out/triage.md', md.join('\n\n'));
-  writeFileSync('out/triage.csv', ['email,domain,tier,type,confidence,description,best_use_case,lead_with,reply_draft,pages_read,used_stealth,note']
+  writeFileSync('out/triage.csv', ['email,domain,tier,type,confidence,description,best_use_case,lead_with,reply_draft,pages_read,picked_by,deep_dive_actions,deep_dive_changed,used_stealth,note']
     .concat(results.map((r) => [r.email, r.domain, r.tier, r.archetype, r.assessment?.confidence, r.assessment?.what_they_build,
-      r.assessment?.best_use_case, r.assessment?.lead_with, r.assessment?.reply_draft, r.pagesRead.length, r.usedStealth, r.note].map(csv).join(',')))
+      r.assessment?.best_use_case, r.assessment?.lead_with, r.assessment?.reply_draft, r.pagesRead.length, r.pickedBy, r.deepDive?.steps, r.deepDive ? (r.deepDive.changed ?? 'no change') : '', r.usedStealth, r.note].map(csv).join(',')))
     .join('\n'));
   const count = (t: string) => results.filter((r) => r.tier === t).length;
   console.log(`\nWrote out/report.html, out/triage.csv and out/triage.md${Object.keys(videos).length ? ', plus recordings in out/replays' : ''}. A: ${count('A')}, B: ${count('B')}, C: ${count('C')}.`);
