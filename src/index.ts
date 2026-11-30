@@ -39,7 +39,7 @@ function section(r: TriageResult): string {
   const a = r.assessment;
   const lines = [`### ${r.domain}: ${TYPE[r.archetype]}${a ? ` (confidence ${a.confidence})` : ''}`];
   if (a) {
-    lines.push(`**Builds:** ${a.what_they_build}`, `**Would run on Kernel:** ${a.kernel_use_case}`,
+    lines.push(`**Description:** ${a.what_they_build}`, `**Kernel best use case:** ${a.kernel_use_case}`,
       `**Lead with:** ${a.lead_with}`, `**Why this tier:** ${a.reasoning}`);
   }
   if (r.note) lines.push(`_${r.note}_`);
@@ -92,6 +92,8 @@ async function main() {
       videos.add(r.domain);
     }
   }
+  // Saved so the page can be rebuilt with `npm run report` without reading the sites again.
+  writeFileSync('out/results.json', JSON.stringify({ results: results.map(({ replayVideo, ...r }) => r), videos: [...videos] }));
   writeFileSync('out/report.html', renderHtml(results, videos));
   const md = [`# Signup triage`, `${results.length} signups, ${new Date().toISOString().slice(0, 10)}. Company sites read with Kernel browsers.`];
   for (const t of ['A', 'B', 'C'] as const) {
@@ -99,7 +101,7 @@ async function main() {
     if (group.length) md.push(`## Tier ${t}: ${ACTION[t]} (${group.length})`, ...group.map(section));
   }
   writeFileSync('out/triage.md', md.join('\n\n'));
-  writeFileSync('out/triage.csv', ['email,domain,tier,type,confidence,builds,use_case,lead_with,reply_draft,pages_read,used_stealth,note']
+  writeFileSync('out/triage.csv', ['email,domain,tier,type,confidence,description,kernel_best_use_case,lead_with,reply_draft,pages_read,used_stealth,note']
     .concat(results.map((r) => [r.email, r.domain, r.tier, TYPE[r.archetype], r.assessment?.confidence, r.assessment?.what_they_build,
       r.assessment?.kernel_use_case, r.assessment?.lead_with, r.assessment?.reply_draft, r.pagesRead.length, r.usedStealth, r.note].map(csv).join(',')))
     .join('\n'));

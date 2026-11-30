@@ -41,7 +41,7 @@ Options:
 - a path to another CSV whose first column is an email or a domain
 
 Output, all in `out/`:
-- `report.html`: the page to work from, with tier filters, evidence links and a copy button on each draft. Open it with `open out/report.html`.
+- `report.html`: a table of accounts grouped by tier. Click a row for the evidence and a draft reply. Open it with `open out/report.html`. `npm run report` rebuilds it from the last run without reading the sites again.
 - `triage.csv`: one row per signup, for a spreadsheet or CRM import
 - `triage.md`: the same report as plain text
 - `pages/`: the raw text the tool read from each site
