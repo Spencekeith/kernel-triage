@@ -1,0 +1,114 @@
+// Reads a company's public site in a Kernel cloud browser.
+// Starts at the homepage and clicks through like a visitor would: product, customers,
+// docs, careers, then up to two engineering job posts. Six pages at most.
+import Kernel from '@onkernel/sdk';
+
+export interface PageText {
+  url: string;
+  kind: 'home' | 'product' | 'customers' | 'docs' | 'careers' | 'job';
+  text: string;
+}
+
+export interface Collected {
+  pages: PageText[];
+  usedStealth: boolean;
+  replayUrl?: string;
+  error?: string;
+}
+
+// Runs inside the browser's VM. Inputs arrive as a JSON literal.
+export const PLAYWRIGHT_CODE = (input: { home: string }) => `
+const input = ${JSON.stringify(input)};
+const pages = [];
+
+async function grab(url, kind, settleMs) {
+  try {
+    const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    if (resp && resp.status() >= 400) return false;
+    await page.waitForTimeout(settleMs);
+    if (pages.some(p => p.url === page.url())) return false; // redirected to a page we already have
+    // Job boards (Ashby, Greenhouse, Lever) often render inside iframes, so read every frame.
+    let text = '';
+    for (const f of page.frames()) {
+      try { text += '\\n' + (await f.evaluate(() => document.body ? document.body.innerText : '')); } catch (e) {}
+    }
+    text = text.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+    if (text.length < 40) return false;
+    pages.push({ url: page.url(), kind, text: text.slice(0, 15000) });
+    return true;
+  } catch (e) { return false; }
+}
+
+async function links() {
+  const out = [];
+  for (const f of page.frames()) {
+    try {
+      out.push(...(await f.$$eval('a[href]', as => as.map(a => ({ t: (a.textContent || '').trim().slice(0, 120), h: a.href })))));
+    } catch (e) {}
+  }
+  return out.filter(l => /^https?:/.test(l.h));
+}
+
+if (!(await grab(input.home, 'home', 2000))) return pages;
+const homeLinks = await links();
+const host = new URL(page.url()).hostname.replace(/^www\\./, '');
+const onSite = l => { try { return new URL(l.h).hostname.endsWith(host); } catch (e) { return false; } };
+
+const WANT = [
+  ['product',   /^(product|platform|solutions?|how it works|features|use cases)$/i, /\\/(product|platform|solutions?|how-it-works|features|use-cases)(\\/|$|\\?)/i, true, ['product', 'platform', 'solutions', 'how-it-works', 'about']],
+  ['customers', /^(customers|case studies|customer stories)$/i,                    /\\/(customers|case-studies|customer-stories)(\\/|$|\\?)/i, true, ['customers', 'case-studies']],
+  ['docs',      /^(docs|documentation|developers)$/i,                              /(^https?:\\/\\/docs\\.|\\/(docs|developers)(\\/|$|\\?))/i, false, []],
+  ['careers',   /^(careers|jobs|join us|open roles|we're hiring|join the team)$/i, /(\\/(careers|jobs)(\\/|$|\\?)|ashbyhq\\.com|greenhouse\\.io|lever\\.co)/i, false, ['careers', 'jobs']],
+];
+
+const origin = new URL(page.url()).origin;
+for (const [kind, textRe, hrefRe, sameSite, guesses] of WANT) {
+  const hit = homeLinks.find(l => (textRe.test(l.t) || hrefRe.test(l.h)) && (!sameSite || onSite(l)) && l.h.replace(/[#?].*/, '') !== input.home);
+  const settle = kind === 'careers' ? 3000 : 1500;
+  let ok = hit ? await grab(hit.h, kind, settle) : false;
+  // Menus built from buttons hide their links, so fall back to the usual paths.
+  for (const g of ok ? [] : guesses) { if ((ok = await grab(origin + '/' + g, kind, settle))) break; }
+  if (ok && kind === 'careers') {
+    // The roles most likely to say how they run browsers and agents.
+    const seen = new Set();
+    const jobs = (await links()).filter(l =>
+      /infrastructure|platform|agent|automation|browser|backend|founding engineer|software engineer/i.test(l.t) &&
+      !seen.has(l.h) && seen.add(l.h) &&
+      /(job|position|opening|role|ashbyhq|greenhouse|lever|careers\\/.+)/i.test(l.h));
+    for (const j of jobs.slice(0, 2)) await grab(j.h, 'job', 1500);
+  }
+}
+return pages;
+`;
+
+async function runOnce(kernel: Kernel, home: string, opts: { replay: boolean; stealth: boolean }) {
+  const browser = await kernel.browsers.create({
+    timeout_seconds: 300,
+    start_replay: opts.replay,
+    stealth: opts.stealth,
+    tags: { app: 'kernel-triage' },
+  });
+  try {
+    const res = await kernel.browsers.playwright.execute(browser.session_id, {
+      code: PLAYWRIGHT_CODE({ home }),
+      timeout_sec: 180,
+    });
+    return {
+      pages: res.success ? ((res.result as PageText[]) ?? []) : [],
+      replayUrl: browser.replay?.replay_view_url,
+      error: res.success ? undefined : res.error,
+    };
+  } finally {
+    await kernel.browsers.deleteByID(browser.session_id).catch(() => {});
+  }
+}
+
+// Default browser first. If the site gives us nothing, try once more with stealth
+// (ISP proxy plus CAPTCHA solver) and record that it was needed.
+export async function collect(kernel: Kernel, domain: string, opts: { replay: boolean }): Promise<Collected> {
+  const home = `https://${domain}`;
+  const first = await runOnce(kernel, home, { replay: opts.replay, stealth: false });
+  if (first.pages.length) return { ...first, usedStealth: false };
+  const second = await runOnce(kernel, home, { replay: opts.replay, stealth: true });
+  return { ...second, usedStealth: true, error: second.pages.length ? undefined : second.error ?? first.error ?? 'no readable pages' };
+}

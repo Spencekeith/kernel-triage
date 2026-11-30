@@ -1,0 +1,23 @@
+{
+  "name": "kernel-triage",
+  "version": "0.2.0",
+  "description": "Triage Kernel signups: read the company site with a Kernel browser, classify, draft the reply",
+  "scripts": {
+    "triage": "tsx src/index.ts",
+    "typecheck": "tsc"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@onkernel/sdk": "^0.156.0",
+    "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "type": "module"
+}
