@@ -3,7 +3,8 @@
 import Kernel from '@onkernel/sdk';
 import Anthropic from '@anthropic-ai/sdk';
 import { collect, type PageText } from './collect.js';
-import { findEvidence, heuristic, type Archetype, type Evidence, type Tier } from './evidence.js';
+import { findEvidence, keywordTier, type Evidence } from './evidence.js';
+import { UNKNOWN, type Rubric, type Tier } from './rubric.js';
 import { assess, type Assessment } from './assess.js';
 
 const PERSONAL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com', 'aol.com', 'hey.com', 'pm.me']);
@@ -13,7 +14,7 @@ export interface TriageResult {
   domain: string;
   track: 'researched' | 'self_serve' | 'unreadable';
   tier: Tier;
-  archetype: Archetype;
+  archetype: string;
   assessment: Assessment | null;
   evidence: Evidence[];
   pagesRead: string[];
@@ -24,7 +25,7 @@ export interface TriageResult {
   replayVideo?: Buffer;
 }
 
-export interface Deps { kernel: Kernel; llm: Anthropic | null; model: string; replay: boolean; watch?: boolean }
+export interface Deps { kernel: Kernel; llm: Anthropic | null; model: string; rubric: Rubric; replay: boolean; watch?: boolean }
 
 export async function triageSignup(email: string, deps: Deps): Promise<TriageResult> {
   const domain = (email.includes('@') ? email.split('@')[1] : email).trim().toLowerCase();
@@ -32,22 +33,22 @@ export async function triageSignup(email: string, deps: Deps): Promise<TriageRes
 
   // Personal email: there is no company to read, and we don't go looking for the person.
   if (PERSONAL.has(domain)) {
-    return { ...base, track: 'self_serve', tier: 'C', archetype: 'unknown',
+    return { ...base, track: 'self_serve', tier: 'C', archetype: UNKNOWN,
       note: 'Personal email. Leave on self-serve, ask "What are you building?" at signup, and watch first-week usage.' };
   }
 
   const got = await collect(deps.kernel, domain, { replay: deps.replay, watch: !!deps.watch });
   if (!got.pages.length) {
-    return { ...base, track: 'unreadable', tier: 'C', archetype: 'unknown', usedStealth: got.usedStealth,
+    return { ...base, track: 'unreadable', tier: 'C', archetype: UNKNOWN, usedStealth: got.usedStealth,
       note: `Could not read the site (${got.error ?? 'no pages'}). Needs a human look.`, replayUrl: got.replayUrl };
   }
 
-  const evidence = findEvidence(got.pages);
-  const guess = heuristic(evidence);
+  const evidence = findEvidence(got.pages, deps.rubric);
+  const guess = keywordTier(evidence);
   let assessment: Assessment | null = null;
   let modelError: string | undefined;
   if (deps.llm) {
-    try { assessment = await assess(deps.llm, deps.model, domain, got.pages, evidence); }
+    try { assessment = await assess(deps.llm, deps.model, deps.rubric, domain, got.pages, evidence); }
     catch (e) { modelError = (e as Error).message.slice(0, 200); }
   }
 
@@ -59,7 +60,7 @@ export async function triageSignup(email: string, deps: Deps): Promise<TriageRes
     const want = norm(q.quote).replace(/[.!?]+$/, '');
     const page = want.length >= 12 ? got.pages.find((p) => norm(p.text).includes(want)) : undefined;
     if (page && !verified.some((v) => norm(v.quote) === norm(q.quote))) {
-      verified.push({ key: 'model_quote', label: 'Cited by the model, found on the page', negative: false, url: page.url, quote: q.quote.trim().slice(0, 300) });
+      verified.push({ label: 'Cited by the model, found on the page', fromModel: true, negative: false, url: page.url, quote: q.quote.trim().slice(0, 300) });
     }
   }
   const dropped = cited.length - verified.length;

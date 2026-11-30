@@ -2,13 +2,8 @@
 // The page is a table grouped by tier. Each row opens to show the detail for that account.
 import type { TriageResult } from './triage.js';
 
-const TYPE: Record<string, string> = {
-  portal_agent: 'Portal agent', volume_platform: 'Volume platform', enterprise_team: 'Enterprise team',
-  not_a_fit: 'Not a fit', unknown: 'Unknown',
-};
-const ACTION: Record<string, string> = {
-  A: 'Founder writes personally today', B: 'Send a tailored note with docs', C: 'Leave on self-serve',
-};
+export interface Meta { product: string; actions: Record<string, string>; sample: boolean }
+
 const KIND: Record<string, string> = {
   home: 'Homepage', product: 'Product', customers: 'Customers', docs: 'Docs', careers: 'Careers', job: 'Job post',
 };
@@ -16,7 +11,7 @@ const KIND: Record<string, string> = {
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function detail(r: TriageResult, hasVideo: boolean): string {
+function detail(r: TriageResult, hasVideo: boolean, meta: Meta): string {
   const a = r.assessment;
   if (!a) return `<p class="note">${esc(r.note ?? 'No detail.')}</p>`;
   const kindOf = new Map((r.pages ?? []).map((p) => [p.url, KIND[p.kind] ?? 'Page']));
@@ -33,7 +28,7 @@ function detail(r: TriageResult, hasVideo: boolean): string {
   <div class="cols">
     <dl>
       <dt class="m-only">Description</dt><dd class="m-only">${esc(a.what_they_build)}</dd>
-      <dt>Kernel best use case</dt><dd>${esc(a.kernel_use_case)}</dd>
+      <dt>${esc(meta.product)} best use case</dt><dd>${esc(a.best_use_case)}</dd>
       <dt>Lead with</dt><dd>${esc(a.lead_with)}</dd>
       <dt>Why this tier</dt><dd>${esc(a.reasoning)}</dd>
     </dl>
@@ -46,7 +41,7 @@ function detail(r: TriageResult, hasVideo: boolean): string {
   <p class="sources"><span>Pages read</span>${sources}</p>`;
 }
 
-function rows(r: TriageResult, i: number, hasVideo: boolean): string {
+function rows(r: TriageResult, i: number, hasVideo: boolean, meta: Meta): string {
   const a = r.assessment;
   const selfServe = r.track === 'self_serve';
   const name = selfServe ? esc(r.email) : `<a href="https://${esc(r.domain)}">${esc(r.domain)}</a>`;
@@ -54,14 +49,14 @@ function rows(r: TriageResult, i: number, hasVideo: boolean): string {
   return `<tr class="row" data-row="${i}">
     <td class="tog">${a ? `<button type="button" aria-expanded="false" aria-controls="d${i}" aria-label="Show detail for ${esc(r.domain)}">+</button>` : ''}</td>
     <td class="co">${name}${a ? '' : `<span class="m-only muted" style="font-weight:400">${esc(r.note ?? '')}</span>`}</td>
-    <td>${esc(TYPE[r.archetype])}</td>
+    <td>${esc(r.archetype)}</td>
     <td>${a ? cap(esc(a.confidence)) : ''}</td>
     <td class="desc">${desc}</td>
   </tr>${a ? `
-  <tr class="detail" id="d${i}" hidden><td></td><td colspan="4">${detail(r, hasVideo)}</td></tr>` : ''}`;
+  <tr class="detail" id="d${i}" hidden><td></td><td colspan="4">${detail(r, hasVideo, meta)}</td></tr>` : ''}`;
 }
 
-export function renderHtml(results: TriageResult[], videos: Set<string>): string {
+export function renderHtml(results: TriageResult[], videos: Set<string>, meta: Meta): string {
   const date = new Date().toISOString().slice(0, 10);
   const count = (t: string) => results.filter((r) => r.tier === t).length;
   const order: Record<string, number> = { high: 0, medium: 1, low: 2 };
@@ -70,8 +65,8 @@ export function renderHtml(results: TriageResult[], videos: Set<string>): string
       .sort((x, y) => (order[x.r.assessment?.confidence ?? ''] ?? 3) - (order[y.r.assessment?.confidence ?? ''] ?? 3));
     if (!group.length) return '';
     return `<tbody data-tier="${t}" class="tier-${t}">
-  <tr class="group"><th colspan="5"><span class="badge">${t}</span>${ACTION[t]}<span class="n">${group.length}</span></th></tr>
-  ${group.map((x) => rows(x.r, x.i, videos.has(x.r.domain))).join('\n')}
+  <tr class="group"><th colspan="5"><span class="badge">${t}</span>${esc(meta.actions[t])}<span class="n">${group.length}</span></th></tr>
+  ${group.map((x) => rows(x.r, x.i, videos.has(x.r.domain), meta)).join('\n')}
 </tbody>`;
   }).join('\n');
   return `<!doctype html>
@@ -132,7 +127,7 @@ footer { color:var(--soft); font-size:13px; margin-top:28px; max-width:75ch; }
 }
 </style></head><body><main>
 <h1>Signup triage</h1>
-<p class="sub">${results.length} signups read on ${date}. Each company's public site was opened in a Kernel browser, then classified and tiered. Sample input: these are stand-in domains, not real Kernel signups.</p>
+<p class="sub">${results.length} signups read on ${date}. Each company's public site was opened in a Kernel browser, then classified and tiered for ${esc(meta.product)}.${meta.sample ? ' Sample input: these are stand-in domains, not real signups.' : ''}</p>
 <div class="bar" role="group" aria-label="Filter by tier">
   <button type="button" data-filter="all" aria-pressed="true">All ${results.length}</button>
   <button type="button" data-filter="A" aria-pressed="false">Tier A · ${count('A')}</button>
