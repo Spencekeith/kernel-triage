@@ -29,7 +29,7 @@ const RULES: Rule[] = [
     re: /\b(on (your|their|behalf of) (behalf|users?|customers?|patients?|members?|clients?)|on behalf of|your (customers'|clients'|users') (accounts?|logins?|credentials)|using your (credentials|logins?|accounts?))\b/i },
   { key: 'platform_volume', label: 'Runs many short browser sessions as a platform', notJobs: true,
     re: /\b(qa agents?|ai (qa|testing)|end[- ]to[- ]end tests?|test(s|ing)? (your|any|every) (web )?(app|site|product)|live previews?|preview (your|every) (app|site)|monitor(s|ing)? (how|what) (ai|llms?|chatgpt)|cited by (llms?|ai)|ai (search )?visibility|crawl(s|ing)? (the web|websites|millions))\b/i },
-  { key: 'scale_realtime', label: 'Volume or real-time language',
+  { key: 'scale_realtime', label: 'Volume or real-time language', notJobs: true,
     re: /\b(millions of|thousands of|24\/7|around the clock|in real[- ]time|at scale|concurrent(ly)?|in seconds)\b/i },
   { key: 'regulated', label: 'Sells into regulated buyers', notJobs: true,
     re: /\b(hipaa|soc ?2|payers?|prior auth(orization)?s?|claims?|revenue cycle|insurance (carriers?|agenc(y|ies)|brokers?)|underwriting|compliance|banks?|credit unions?|healthcare providers?)\b/i },
@@ -58,7 +58,7 @@ export function findEvidence(pages: PageText[]): Evidence[] {
       if ((r.jobsOnly && !isJob) || (r.notJobs && isJob)) continue;
       if (out.filter((o) => o.key === r.key).length >= 2) continue; // two quotes per signal is plenty
       const hit = sentences.find((s) => r.re.test(s));
-      if (hit) out.push({ key: r.key, label: r.label, negative: !!r.negative, url: p.url, quote: hit.trim().slice(0, 260) });
+      if (hit && !out.some((o) => o.key === r.key && o.quote === hit.trim().slice(0, 260))) out.push({ key: r.key, label: r.label, negative: !!r.negative, url: p.url, quote: hit.trim().slice(0, 260) });
     }
   }
   return out;

@@ -42,26 +42,24 @@ Rules:
 - If evidence is thin, say so, choose unknown or a lower tier, and set confidence low.
 - reply_draft: 3 to 5 short sentences from a Kernel founder to the person who signed up. Plain words. Mention one specific thing from their site and the one Kernel feature that fits it. Ask one question about what they're building. No hype, no exclamation marks. Sign off "[Founder name]".
 
-Record your answer with the record_triage tool. Keep every field to one or two sentences except reply_draft.`;
+Answer with one JSON object and nothing else, with exactly these keys:
+{"archetype":"portal_agent|volume_platform|enterprise_team|not_a_fit|unknown","tier":"A|B|C","what_they_build":"one sentence","kernel_use_case":"one sentence","lead_with":"feature and why, one sentence","reasoning":"two sentences citing the evidence","reply_draft":"...","confidence":"high|medium|low"}`;
 
 const str = { type: 'string' } as const;
-const TOOL: Anthropic.Tool = {
-  name: 'record_triage',
-  description: 'Record the triage result for one signup.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      archetype: { type: 'string', enum: ['portal_agent', 'volume_platform', 'enterprise_team', 'not_a_fit', 'unknown'] },
-      tier: { type: 'string', enum: ['A', 'B', 'C'] },
-      what_they_build: str,
-      kernel_use_case: str,
-      lead_with: str,
-      reasoning: str,
-      reply_draft: str,
-      confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
-    },
-    required: ['archetype', 'tier', 'what_they_build', 'kernel_use_case', 'lead_with', 'reasoning', 'reply_draft', 'confidence'],
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    archetype: { type: 'string', enum: ['portal_agent', 'volume_platform', 'enterprise_team', 'not_a_fit', 'unknown'] },
+    tier: { type: 'string', enum: ['A', 'B', 'C'] },
+    what_they_build: str,
+    kernel_use_case: str,
+    lead_with: str,
+    reasoning: str,
+    reply_draft: str,
+    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
   },
+  required: ['archetype', 'tier', 'what_they_build', 'kernel_use_case', 'lead_with', 'reasoning', 'reply_draft', 'confidence'],
+  additionalProperties: false,
 };
 
 export async function assess(
@@ -76,24 +74,30 @@ export async function assess(
   const quotes = evidence.length
     ? evidence.map((e) => `- ${e.negative ? '[lowers score] ' : ''}${e.label}: "${e.quote}" (${e.url})`).join('\n')
     : '(none found)';
-  // Forced tool call, so the answer always arrives as a parsed object. One retry on any failure.
-  let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const messages = [{ role: 'user' as const, content: `Signup domain: ${domain}\n\nPages:\n${body}\n\nQuotes pulled by keyword:\n${quotes}` }];
+  // First try asks the API to enforce the schema. If the model doesn't support that, the
+  // second try relies on the prompt alone. The token limit is generous because the model
+  // may spend some of it reasoning before it answers.
+  let lastErr = '';
+  for (const structured of [true, false]) {
     try {
       const msg = await client.messages.create({
         model,
-        max_tokens: 1500,
+        max_tokens: 4000,
         system: SYSTEM,
-        tools: [TOOL],
-        tool_choice: { type: 'tool', name: 'record_triage' },
-        messages: [{ role: 'user', content: `Signup domain: ${domain}\n\nPages:\n${body}\n\nQuotes pulled by keyword:\n${quotes}` }],
+        messages,
+        ...(structured ? { output_config: { format: { type: 'json_schema' as const, schema: SCHEMA } } } : {}),
       });
-      const block = msg.content.find((c) => c.type === 'tool_use');
-      if (block && block.type === 'tool_use') return block.input as Assessment;
-      lastErr = new Error(`no tool call in reply (stop_reason ${msg.stop_reason})`);
+      const text = msg.content.map((c) => (c.type === 'text' ? c.text : '')).join('');
+      const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+      try {
+        const out = JSON.parse(json) as Assessment;
+        if (out.tier && out.archetype) return out;
+      } catch { /* fall through to the error below */ }
+      lastErr = `answer was not valid JSON (stop_reason ${msg.stop_reason}, ${text.length} chars)`;
     } catch (e) {
-      lastErr = e;
+      lastErr = (e as Error).message;
     }
   }
-  throw lastErr;
+  throw new Error(lastErr);
 }

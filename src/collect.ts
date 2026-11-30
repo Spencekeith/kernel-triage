@@ -26,7 +26,8 @@ async function grab(url, kind, settleMs) {
     const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25000 });
     if (resp && resp.status() >= 400) return false;
     await page.waitForTimeout(settleMs);
-    if (pages.some(p => p.url === page.url())) return false; // redirected to a page we already have
+    const bare = u => u.replace(/#.*$/, '').replace(/\\/$/, '');
+    if (pages.some(p => bare(p.url) === bare(page.url()))) return false; // same page again (redirect or #anchor)
     // Job boards (Ashby, Greenhouse, Lever) often render inside iframes, so read every frame.
     let text = '';
     for (const f of page.frames()) {
@@ -62,8 +63,9 @@ const WANT = [
 ];
 
 const origin = new URL(page.url()).origin;
+const homeBare = page.url().replace(/[#?].*/, '').replace(/\\/$/, '');
 for (const [kind, textRe, hrefRe, sameSite, guesses] of WANT) {
-  const hit = homeLinks.find(l => (textRe.test(l.t) || hrefRe.test(l.h)) && (!sameSite || onSite(l)) && l.h.replace(/[#?].*/, '') !== input.home);
+  const hit = homeLinks.find(l => (textRe.test(l.t) || hrefRe.test(l.h)) && (!sameSite || onSite(l)) && l.h.replace(/[#?].*/, '').replace(/\\/$/, '') !== homeBare);
   const settle = kind === 'careers' ? 3000 : 1500;
   let ok = hit ? await grab(hit.h, kind, settle) : false;
   // Menus built from buttons hide their links, so fall back to the usual paths.
