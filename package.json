@@ -1,6 +1,6 @@
 {
   "name": "kernel-triage",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Triage Kernel signups: read the company site with a Kernel browser, classify, draft the reply",
   "scripts": {
     "triage": "tsx src/index.ts",

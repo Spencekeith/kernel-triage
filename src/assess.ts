@@ -13,6 +13,7 @@ export interface Assessment {
   reasoning: string;
   reply_draft: string;
   confidence: 'high' | 'medium' | 'low';
+  quotes: { quote: string; url: string }[];
 }
 
 const SYSTEM = `You triage new signups for Kernel (kernel.sh): cloud browsers for AI agents. Each browser runs in its own small VM, starts fast, and comes with saved logins (profiles, managed auth), stealth and proxies, pools of ready browsers, live view and replays. Customers can also deploy their agent code to run next to the browser.
@@ -43,7 +44,9 @@ Rules:
 - reply_draft: 3 to 5 short sentences from a Kernel founder to the person who signed up. Plain words. Mention one specific thing from their site and the one Kernel feature that fits it. Ask one question about what they're building. No hype, no exclamation marks. Sign off "[Founder name]".
 
 Answer with one JSON object and nothing else, with exactly these keys:
-{"archetype":"portal_agent|volume_platform|enterprise_team|not_a_fit|unknown","tier":"A|B|C","what_they_build":"one sentence","kernel_use_case":"one sentence","lead_with":"feature and why, one sentence","reasoning":"two sentences citing the evidence","reply_draft":"...","confidence":"high|medium|low"}`;
+{"archetype":"portal_agent|volume_platform|enterprise_team|not_a_fit|unknown","tier":"A|B|C","what_they_build":"one sentence","kernel_use_case":"one sentence","lead_with":"feature and why, one sentence","reasoning":"two sentences citing the evidence","reply_draft":"...","confidence":"high|medium|low","quotes":[{"quote":"...","url":"..."}]}
+
+quotes: the two to four sentences from the pages that best support your tier. Copy each one word for word, with the URL of the page it came from. They are checked against the page text, and any that do not match are thrown out. If nothing on the pages supports a browser need, return an empty list.`;
 
 const str = { type: 'string' } as const;
 const SCHEMA = {
@@ -57,8 +60,9 @@ const SCHEMA = {
     reasoning: str,
     reply_draft: str,
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+    quotes: { type: 'array', items: { type: 'object', properties: { quote: str, url: str }, required: ['quote', 'url'], additionalProperties: false } },
   },
-  required: ['archetype', 'tier', 'what_they_build', 'kernel_use_case', 'lead_with', 'reasoning', 'reply_draft', 'confidence'],
+  required: ['archetype', 'tier', 'what_they_build', 'kernel_use_case', 'lead_with', 'reasoning', 'reply_draft', 'confidence', 'quotes'],
   additionalProperties: false,
 };
 

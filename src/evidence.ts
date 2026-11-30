@@ -6,7 +6,7 @@ import type { PageText } from './collect.js';
 export type EvidenceKey =
   | 'portal_work' | 'agent_product' | 'per_user_logins' | 'platform_volume'
   | 'scale_realtime' | 'regulated' | 'infra_hiring' | 'traction' | 'competitor'
-  | 'own_app_qa' | 'on_device' | 'scraping_reseller';
+  | 'own_app_qa' | 'on_device' | 'scraping_reseller' | 'model_quote';
 
 export interface Evidence {
   key: EvidenceKey;
@@ -21,8 +21,8 @@ interface Rule { key: EvidenceKey; label: string; re: RegExp; negative?: boolean
 const RULES: Rule[] = [
   // Critical path
   { key: 'portal_work', label: 'Works inside other companies\' sites or portals', notJobs: true,
-    re: /\b((payer|carrier|vendor|supplier|government|customer|provider|state|bank(ing)?) portals?|portals? (with no|without) apis?|log(s|ging)? in(to)? (to )?(portals?|websites?|systems?|accounts?)|no api|without (an )?apis?|legacy (portals?|systems?|websites?|web apps?)|replac(e|es|ing) rpa|regulatory filings?)\b/i },
-  { key: 'agent_product', label: 'Ships agents that operate a browser', notJobs: true,
+    re: /\b(navigat(e|es|ing) (your |the |their |carrier |payer |web )*portals?|(payer|carrier|vendor|supplier|government|customer|provider|state|bank(ing)?) portals?|portals? (with no|without) apis?|log(s|ging)? in(to)? (to )?(portals?|websites?|systems?|accounts?)|no api|without (an )?apis?|legacy (portals?|systems?|websites?|web apps?)|replac(e|es|ing) rpa|regulatory filings?)\b/i },
+  { key: 'agent_product', label: 'Ships agents that operate a browser',
     re: /\b(computer[- ]use|browser agents?|web agents?|agents? that (browse|navigate|click|fill|log in|use the web|operate)|navigat(e|es|ing) (websites?|web apps?|portals?)|fill(s|ing)? (out )?(web )?forms)\b/i },
   // Multipliers
   { key: 'per_user_logins', label: 'Acts with each customer\'s own logins', notJobs: true,

@@ -50,17 +50,33 @@ export async function triageSignup(email: string, deps: Deps): Promise<TriageRes
     catch (e) { modelError = (e as Error).message.slice(0, 200); }
   }
 
+  // Keep only the model's quotes that really appear on a page we read.
+  const norm = (t: string) => t.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').trim();
+  const cited = assessment?.quotes ?? [];
+  const verified: Evidence[] = [];
+  for (const q of cited) {
+    const want = norm(q.quote).replace(/[.!?]+$/, '');
+    const page = want.length >= 12 ? got.pages.find((p) => norm(p.text).includes(want)) : undefined;
+    if (page && !verified.some((v) => norm(v.quote) === norm(q.quote))) {
+      verified.push({ key: 'model_quote', label: 'Cited by the model, found on the page', negative: false, url: page.url, quote: q.quote.trim().slice(0, 300) });
+    }
+  }
+  const dropped = cited.length - verified.length;
+  const keyword = evidence.filter((e) => !verified.some((v) => norm(v.quote).includes(norm(e.quote)) || norm(e.quote).includes(norm(v.quote))));
+  const allEvidence = [...verified, ...keyword];
+
   let tier = assessment?.tier ?? guess.tier;
   let note: string | undefined;
+  if (dropped > 0) note = `${dropped} quote${dropped > 1 ? 's' : ''} the model cited did not match the page text and ${dropped > 1 ? 'were' : 'was'} dropped.`;
   // The model can't hand out an A without a single supporting quote on the page.
-  if (assessment?.tier === 'A' && !evidence.some((e) => !e.negative)) {
+  if (assessment?.tier === 'A' && !allEvidence.some((e) => !e.negative)) {
     tier = 'B';
-    note = 'Model said A but no supporting quote was found, so held at B.';
+    note = 'Model said A but no supporting quote was found on the page, so held at B.';
   }
   if (modelError) note = `Model step failed (${modelError}). Tier is from keywords only.`;
 
   return {
-    ...base, track: 'researched', tier, archetype: assessment?.archetype ?? guess.archetype, assessment, evidence,
+    ...base, track: 'researched', tier, archetype: assessment?.archetype ?? guess.archetype, assessment, evidence: allEvidence,
     pagesRead: got.pages.map((p) => p.url), pages: got.pages, usedStealth: got.usedStealth, note, replayUrl: got.replayUrl,
   };
 }
