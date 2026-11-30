@@ -66,18 +66,6 @@ async function act(kernel: Kernel, id: string, name: string, input: any): Promis
   }
 }
 
-// Older screenshots are dropped from the conversation so it doesn't grow without limit.
-function pruneImages(messages: any[], keep: number) {
-  let seen = 0;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    if (messages[i].role !== 'user' || !Array.isArray(messages[i].content)) continue;
-    for (const block of messages[i].content) {
-      if (block.type !== 'tool_result' || !Array.isArray(block.content)) continue;
-      if (block.content.some((b: any) => b.type === 'image') && ++seen > keep) block.content = '(older screenshot removed)';
-    }
-  }
-}
-
 export async function deepDive(
   kernel: Kernel, llm: Anthropic, model: string, rubric: Rubric, domain: string,
   known: { pages: PageText[]; question: string },
@@ -133,12 +121,25 @@ When you are done, stop using the browser and write short notes: what you found 
 
   const messages: any[] = [{ role: 'user', content: `The browser is open at https://${domain}. Take a screenshot to begin.` }];
   const tools: any[] = [{ type: 'computer_toolset_20260801' }];
+  // The conversation is sent whole every turn and never edited. The model's reasoning
+  // blocks are tied to the exact messages before them, so changing an earlier message
+  // (to drop old screenshots, say) makes the API reject the next call. Caching keeps the
+  // repeated part cheap.
+  let cache = true;
+  const ask = async () => {
+    const req = { model, max_tokens: 2000, system, tools, messages };
+    if (cache) {
+      try { return await llm.messages.create({ ...req, cache_control: { type: 'ephemeral' } }); }
+      catch (e) { if (!/cache_control/i.test((e as Error).message)) throw e; cache = false; }
+    }
+    return llm.messages.create(req);
+  };
   let notes = '';
   let steps = 0;
   let error: string | undefined;
   try {
     while (true) {
-      const resp = await llm.messages.create({ model, max_tokens: 2000, system, tools, messages });
+      const resp = await ask();
       messages.push({ role: 'assistant', content: resp.content });
       const uses = resp.content.filter((b: any) => b.type === 'tool_use') as any[];
       const text = resp.content.map((b: any) => (b.type === 'text' ? b.text : '')).join('').trim();
@@ -160,12 +161,11 @@ When you are done, stop using the browser and write short notes: what you found 
       if (steps >= maxSteps) {
         results.push({ type: 'text', text: 'You have used all your actions. Stop using the browser and write your notes now.' });
         messages.push({ role: 'user', content: results });
-        const last = await llm.messages.create({ model, max_tokens: 2000, system, tools, messages });
+        const last = await ask();
         notes = last.content.map((b: any) => (b.type === 'text' ? b.text : '')).join('').trim();
         break;
       }
       messages.push({ role: 'user', content: results });
-      pruneImages(messages, 3);
     }
   } catch (e) {
     error = (e as Error).message.slice(0, 300);
