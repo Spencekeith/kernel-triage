@@ -34,9 +34,17 @@ npm run triage -- --limit 3   # try three first
 npm run triage                # the full list in signups.csv
 ```
 
-Options: `--concurrency 3`, `--replay` to record each browser session, or pass another CSV whose first column is an email or a domain.
+Options:
+- `--concurrency 3`: how many browsers run at once
+- `--watch`: prints each browser's live view link so you can watch it work
+- `--replay`: records each session and saves the video to `out/replays/`
+- a path to another CSV whose first column is an email or a domain
 
-Output: `out/triage.md` (the report, grouped by tier) and `out/triage.csv`.
+Output, all in `out/`:
+- `report.html`: the page to work from, with tier filters, evidence links and a copy button on each draft. Open it with `open out/report.html`.
+- `triage.csv`: one row per signup, for a spreadsheet or CRM import
+- `triage.md`: the same report as plain text
+- `pages/`: the raw text the tool read from each site
 
 Without an Anthropic key it still runs. Tiers then come from keywords alone and no replies are drafted.
 

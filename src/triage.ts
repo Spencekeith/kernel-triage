@@ -21,9 +21,10 @@ export interface TriageResult {
   usedStealth: boolean;
   note?: string;
   replayUrl?: string;
+  replayVideo?: Buffer;
 }
 
-export interface Deps { kernel: Kernel; llm: Anthropic | null; model: string; replay: boolean }
+export interface Deps { kernel: Kernel; llm: Anthropic | null; model: string; replay: boolean; watch?: boolean }
 
 export async function triageSignup(email: string, deps: Deps): Promise<TriageResult> {
   const domain = (email.includes('@') ? email.split('@')[1] : email).trim().toLowerCase();
@@ -35,7 +36,7 @@ export async function triageSignup(email: string, deps: Deps): Promise<TriageRes
       note: 'Personal email. Leave on self-serve, ask "What are you building?" at signup, and watch first-week usage.' };
   }
 
-  const got = await collect(deps.kernel, domain, { replay: deps.replay });
+  const got = await collect(deps.kernel, domain, { replay: deps.replay, watch: !!deps.watch });
   if (!got.pages.length) {
     return { ...base, track: 'unreadable', tier: 'C', archetype: 'unknown', usedStealth: got.usedStealth,
       note: `Could not read the site (${got.error ?? 'no pages'}). Needs a human look.`, replayUrl: got.replayUrl };
@@ -77,6 +78,6 @@ export async function triageSignup(email: string, deps: Deps): Promise<TriageRes
 
   return {
     ...base, track: 'researched', tier, archetype: assessment?.archetype ?? guess.archetype, assessment, evidence: allEvidence,
-    pagesRead: got.pages.map((p) => p.url), pages: got.pages, usedStealth: got.usedStealth, note, replayUrl: got.replayUrl,
+    pagesRead: got.pages.map((p) => p.url), pages: got.pages, usedStealth: got.usedStealth, note, replayUrl: got.replayUrl, replayVideo: got.replayVideo,
   };
 }

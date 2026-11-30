@@ -1,10 +1,11 @@
 // kernel-triage: runs triageSignup over a list and writes a report.
-// Usage: npm run triage -- [signups.csv] [--limit 3] [--concurrency 3] [--replay]
+// Usage: npm run triage -- [signups.csv] [--limit 3] [--concurrency 3] [--replay] [--watch]
 import 'dotenv/config';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import Kernel from '@onkernel/sdk';
 import Anthropic from '@anthropic-ai/sdk';
 import { triageSignup, type TriageResult } from './triage.js';
+import { renderHtml } from './report.js';
 
 function arg(name: string, fallback: number): number {
   const i = process.argv.indexOf(`--${name}`);
@@ -47,7 +48,7 @@ function section(r: TriageResult): string {
   if (pos.length) lines.push(`**Evidence**\n${pos.map((e) => `- ${e.label}: "${e.quote}" ([source](${e.url}))`).join('\n')}`);
   if (neg.length) lines.push(`**Counts against**\n${neg.map((e) => `- ${e.label}: "${e.quote}" ([source](${e.url}))`).join('\n')}`);
   if (a?.reply_draft) lines.push(`**Draft reply**\n\n> ${a.reply_draft.replace(/\n/g, '\n> ')}`);
-  if (r.track === 'researched') lines.push(`_Read ${r.pagesRead.length} pages${r.usedStealth ? ', needed stealth' : ''}${r.replayUrl ? `. [Replay](${r.replayUrl})` : ''}._`);
+  if (r.track === 'researched') lines.push(`_Read ${r.pagesRead.length} pages${r.usedStealth ? ', needed stealth' : ''}._`);
   return lines.join('\n\n');
 }
 
@@ -60,6 +61,7 @@ async function main() {
     llm: process.env.ANTHROPIC_API_KEY ? new Anthropic() : null,
     model: process.env.MODEL ?? 'claude-sonnet-5-5',
     replay: process.argv.includes('--replay'),
+    watch: process.argv.includes('--watch'),
   };
   if (!deps.llm) console.log('No ANTHROPIC_API_KEY: tiers come from keywords only, and no replies are drafted.');
 
@@ -81,6 +83,16 @@ async function main() {
   for (const r of results) {
     if (r.pages?.length) writeFileSync(`out/pages/${r.domain}.txt`, r.pages.map((p) => `=== ${p.kind} ${p.url} ===\n${p.text}`).join('\n\n'));
   }
+  // Session recordings, when --replay was passed.
+  const videos = new Set<string>();
+  for (const r of results) {
+    if (r.replayVideo?.length) {
+      mkdirSync('out/replays', { recursive: true });
+      writeFileSync(`out/replays/${r.domain}.mp4`, r.replayVideo);
+      videos.add(r.domain);
+    }
+  }
+  writeFileSync('out/report.html', renderHtml(results, videos));
   const md = [`# Signup triage`, `${results.length} signups, ${new Date().toISOString().slice(0, 10)}. Company sites read with Kernel browsers.`];
   for (const t of ['A', 'B', 'C'] as const) {
     const group = results.filter((r) => r.tier === t);
@@ -92,7 +104,7 @@ async function main() {
       r.assessment?.kernel_use_case, r.assessment?.lead_with, r.assessment?.reply_draft, r.pagesRead.length, r.usedStealth, r.note].map(csv).join(',')))
     .join('\n'));
   const count = (t: string) => results.filter((r) => r.tier === t).length;
-  console.log(`\nWrote out/triage.md and out/triage.csv. A: ${count('A')}, B: ${count('B')}, C: ${count('C')}.`);
+  console.log(`\nWrote out/report.html, out/triage.csv and out/triage.md${videos.size ? `, plus ${videos.size} recordings in out/replays` : ''}. A: ${count('A')}, B: ${count('B')}, C: ${count('C')}.`);
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });

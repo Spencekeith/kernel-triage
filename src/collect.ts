@@ -13,6 +13,7 @@ export interface Collected {
   pages: PageText[];
   usedStealth: boolean;
   replayUrl?: string;
+  replayVideo?: Buffer;
   error?: string;
 }
 
@@ -83,21 +84,36 @@ for (const [kind, textRe, hrefRe, sameSite, guesses] of WANT) {
 return pages;
 `;
 
-async function runOnce(kernel: Kernel, home: string, opts: { replay: boolean; stealth: boolean }) {
+export interface CollectOpts { replay: boolean; watch: boolean }
+
+async function runOnce(kernel: Kernel, home: string, opts: CollectOpts & { stealth: boolean }) {
   const browser = await kernel.browsers.create({
     timeout_seconds: 300,
     start_replay: opts.replay,
     stealth: opts.stealth,
     tags: { app: 'kernel-triage' },
   });
+  // The browser only lives for the length of one read, so the live view link is the way to watch it.
+  if (opts.watch && browser.browser_live_view_url) console.log(`  watch ${home}\n  ${browser.browser_live_view_url}`);
   try {
     const res = await kernel.browsers.playwright.execute(browser.session_id, {
       code: PLAYWRIGHT_CODE({ home }),
       timeout_sec: 180,
     });
+    // Save the recording before the browser is deleted.
+    let replayVideo: Buffer | undefined;
+    const replayId = browser.replay?.replay_id;
+    if (replayId) {
+      try {
+        await kernel.browsers.replays.stop(replayId, { id_or_name: browser.session_id });
+        const video = await kernel.browsers.replays.download(replayId, { id_or_name: browser.session_id });
+        replayVideo = Buffer.from(await video.arrayBuffer());
+      } catch { /* a missing recording should not fail the read */ }
+    }
     return {
       pages: res.success ? ((res.result as PageText[]) ?? []) : [],
       replayUrl: browser.replay?.replay_view_url,
+      replayVideo,
       error: res.success ? undefined : res.error,
     };
   } finally {
@@ -107,10 +123,10 @@ async function runOnce(kernel: Kernel, home: string, opts: { replay: boolean; st
 
 // Default browser first. If the site gives us nothing, try once more with stealth
 // (ISP proxy plus CAPTCHA solver) and record that it was needed.
-export async function collect(kernel: Kernel, domain: string, opts: { replay: boolean }): Promise<Collected> {
+export async function collect(kernel: Kernel, domain: string, opts: CollectOpts): Promise<Collected> {
   const home = `https://${domain}`;
-  const first = await runOnce(kernel, home, { replay: opts.replay, stealth: false });
+  const first = await runOnce(kernel, home, { ...opts, stealth: false });
   if (first.pages.length) return { ...first, usedStealth: false };
-  const second = await runOnce(kernel, home, { replay: opts.replay, stealth: true });
+  const second = await runOnce(kernel, home, { ...opts, stealth: true });
   return { ...second, usedStealth: true, error: second.pages.length ? undefined : second.error ?? first.error ?? 'no readable pages' };
 }
